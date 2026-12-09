@@ -94,6 +94,10 @@ object SapExport {
      * PROJECT<TAB>P-1234.5<TAB><TAB>3.00<TAB>5.00<TAB>6.00<TAB>6.00<TAB>3.50
      * ```
      *
+     * A project number made only of digits (e.g. 700411) is an SAP order, not a PSP element: it goes
+     * in the third column (EmpfAuftrag) instead of the second (Empfänger-PSP-Element), with
+     * `PROJECT<TAB><TAB>700411<TAB>…`.
+     *
      * Hours are per project and day with two decimals (3 h 57 → 3.95), empty when nothing was
      * booked. Five day columns, seven when the week has hours on a weekend. Time on no project is not
      * bookable and is listed after the block with a leading "!" so it is not pasted by accident.
@@ -102,6 +106,9 @@ object SapExport {
      * on the clipboard, which is what SAP's multi-cell paste is built for. Plain LF (what Android and
      * iOS would otherwise copy) can make SAP drop the final cell of the block.
      */
+    /** SAP order numbers (Aufträge) are all digits; PSP elements carry letters and dots (M.00073.1.08). */
+    internal fun isOrderNumber(code: String): Boolean = code.isNotEmpty() && code.all { it in '0'..'9' }
+
     fun weekPaste(report: PeriodReport, settings: AppSettings): String {
         val lines = mutableListOf<String>()
         val weeks: List<Pair<Long, List<DayRow>>> = report.days.groupBy { DateRanges.weekRange(it.range.start).start }.entries
@@ -124,7 +131,8 @@ object SapExport {
             val codes = days.flatMap { it.cells }.filter { it.isProductive && it.projectId != null && it.seconds > 0 }.map { it.projectCode }.distinct().sorted()
             for (code in codes) {
                 val hours = perDay { day -> day.cells.filter { it.isProductive && it.projectId != null && it.projectCode == code }.sumOf { it.seconds } }
-                lines += listOf(settings.sapProductiveType, code, "").plus(hours).joinToString("\t")
+                val bookingColumns = if (isOrderNumber(code)) listOf(settings.sapProductiveType, "", code) else listOf(settings.sapProductiveType, code, "")
+                lines += bookingColumns.plus(hours).joinToString("\t")
             }
             val unassigned = perDay { day -> day.cells.filter { it.isProductive && it.projectId == null }.sumOf { it.seconds } }
             if (unassigned.any { it.isNotEmpty() }) {

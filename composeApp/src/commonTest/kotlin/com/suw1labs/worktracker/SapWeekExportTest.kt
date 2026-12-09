@@ -63,6 +63,24 @@ class SapWeekExportTest {
     }
 
     @Test
+    fun weekPaste_numericOrderGoesToTheEmpfAuftragColumn() {
+        // The reported week: order 700411 landed in Empfänger-PSP-Element instead of EmpfAuftrag.
+        val noType = AppSettings(sapProductiveType = "", sapUnproductiveType = "", sapUnproductiveNumber = "")
+        val entries = listOf(
+            entry(1, 0, 8.0, 54, "700411", productive = true),
+            entry(2, 0, 9.0, 120, "M.00073.1.08", productive = true)
+        )
+        val report = ReportCalculator.compute(emptyList(), entries, DateRanges.weekRange(monday), now = monday + 10 * 24 * hour, settings = noType)
+        val text = SapExport.weekPaste(report, noType)
+
+        assertEquals(
+            "\t\t700411\t0.90\t\t\t\t\r\n" +
+                "\tM.00073.1.08\t\t2.00\t\t\t\t\r\n",
+            text
+        )
+    }
+
+    @Test
     fun weekPaste_lastRowEndsWithItsFridayValueAndCrlf() {
         // The reported case: hours on the last project's Friday – the very last cell of the paste.
         val entries = listOf(
